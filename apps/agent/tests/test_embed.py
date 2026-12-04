@@ -34,7 +34,14 @@ class FakeDb:
         return web.json_response([self.agent] if ok else [])
 
     async def versions(self, request: web.Request) -> web.Response:
-        return web.json_response([{"persona": {"business_name": "Brightline Home Services"}}])
+        return web.json_response(
+            [
+                {
+                    "persona": {"business_name": "Brightline Home Services"},
+                    "voice": {"provider": "google", "model": "gemini-3.1-flash-live-preview"},
+                }
+            ]
+        )
 
     async def rpc_begin(self, request: web.Request) -> web.Response:
         self.begin_calls.append(await request.json())
@@ -62,6 +69,8 @@ async def test_info_reads_the_settings_and_the_business_name(db):
     assert got is not None
     assert (got.name, got.business, got.enabled) == ("Front Desk", "Brightline Home Services", True)
     assert got.origins == ["https://example.com"] and got.published is True
+    assert (got.voice_provider, got.voice_model) == ("google", "gemini-3.1-flash-live-preview")
+    assert got.to_json()["voice_provider"] == "google"
 
 
 async def test_an_unpublished_agent_has_no_business_name_lookup(db):

@@ -11,6 +11,8 @@ export type EmbedInfo = {
   published: boolean;
   voice: boolean;
   chat: boolean;
+  voice_provider?: string;
+  voice_model?: string;
 };
 
 const TTL_MS = 30_000;

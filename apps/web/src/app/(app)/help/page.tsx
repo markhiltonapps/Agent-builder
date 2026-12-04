@@ -291,6 +291,11 @@ export default function HelpPage() {
           can come back and adjust it later. Codes you pasted earlier keep working exactly as they were.
         </Tip>
         <Tip>
+          Comparing voice models in a demo? Add <B>?model=1</B> to the end of the agent&apos;s link (for example
+          <B> https://bots.neatoventures.com/embed/&lt;the agent&apos;s ID&gt;?model=1</B>) and the page shows a small tag such as
+          <B> Voice: OpenAI</B> or <B>Voice: Google Gemini</B>. Without it, visitors never see which model is used.
+        </Tip>
+        <Tip>
           The <B>websites allowed to show it</B> list is optional. Leaving it blank is easiest, but anyone could copy your code.
           The <B>Most calls and chats per day</B> limit keeps the bill safe either way. To use it in a Votel website, paste the code into
           the page&apos;s custom code option in Votel&apos;s website builder.

@@ -33,6 +33,9 @@ class EmbedInfo:
     published: bool
     voice: bool = True
     chat: bool = True
+    voice_provider: str = ""
+    """Which company's voice model the published version uses (openai, google, azure); for demos."""
+    voice_model: str = ""
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -43,6 +46,8 @@ class EmbedInfo:
             "published": self.published,
             "voice": self.voice,
             "chat": self.chat,
+            "voice_provider": self.voice_provider,
+            "voice_model": self.voice_model,
         }
 
 
@@ -76,12 +81,13 @@ async def info(agent_id: str, *, creds: tuple[str, str] | None = None) -> EmbedI
                 return None
             agent = rows[0]
             business = ""
+            provider = model = ""
             if agent.get("published_version_id"):
                 async with http.get(
                     f"{base}/agent_versions",
                     params={
                         "id": f"eq.{agent['published_version_id']}",
-                        "select": "persona:config->persona",
+                        "select": "persona:config->persona,voice:config->runtime->voice",
                     },
                     headers=supabase.headers(key),
                 ) as r:
@@ -89,6 +95,9 @@ async def info(agent_id: str, *, creds: tuple[str, str] | None = None) -> EmbedI
                         versions = await r.json()
                         persona = (versions[0].get("persona") if versions else None) or {}
                         business = str(persona.get("business_name") or "")
+                        voice_cfg = (versions[0].get("voice") if versions else None) or {}
+                        provider = str(voice_cfg.get("provider") or "")
+                        model = str(voice_cfg.get("model") or "")
     except (aiohttp.ClientError, TimeoutError, ValueError) as e:
         log.warning("embed info failed: %s", e)
         raise EmbedError("database is unreachable") from e
@@ -100,6 +109,8 @@ async def info(agent_id: str, *, creds: tuple[str, str] | None = None) -> EmbedI
         published=bool(agent.get("published_version_id")),
         voice=agent.get("embed_voice") is not False,
         chat=agent.get("embed_chat") is not False,
+        voice_provider=provider,
+        voice_model=model,
     )
 
 

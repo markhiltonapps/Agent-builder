@@ -180,13 +180,14 @@ function VoicePanel({ agentId }: { agentId: string }) {
 }
 
 /** The call box: talk, chat, or a choice between them, depending on what the owner switched on. */
-export function EmbedPanel({ agentId, title, voice, chat }: { agentId: string; title: string; voice: boolean; chat: boolean }) {
+export function EmbedPanel({ agentId, title, voice, chat, badge }: { agentId: string; title: string; voice: boolean; chat: boolean; badge?: string }) {
   const [mode, setMode] = useState<"voice" | "chat">(voice ? "voice" : "chat");
   const both = voice && chat;
   const pill = (active: boolean) =>
     `nav-pill px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent ${active ? "" : "text-muted hover:text-text"}`;
   return (
     <main className="flex min-h-dvh flex-col gap-4 p-5">
+      {badge && <p className="w-fit rounded-full border border-accent px-3 py-1 text-sm font-medium" data-testid="model-badge">{badge}</p>}
       <h1 className="text-xl font-semibold tracking-tight">
         {mode === "chat" ? `Chat with ${title}` : `Talk to ${title}`}
       </h1>
