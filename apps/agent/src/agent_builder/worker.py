@@ -204,6 +204,7 @@ server = AgentServer(
 @server.rtc_session(agent_name=os.getenv("AGENT_NAME", ""))
 async def entrypoint(ctx: JobContext) -> None:
     room = ctx.room.name
+    entered_at = time.time()
     loaded = await resolve_config(ctx.job.metadata)
     cfg = loaded.config
     compiled = compile_agent(cfg, now=datetime.now(UTC))
@@ -359,6 +360,22 @@ async def entrypoint(ctx: JobContext) -> None:
                 fut.set_result(ev)
 
         session.on("close", on_close)
+
+        spoke: dict[str, bool] = {"done": False}
+        session_opened_at = time.time()
+
+        def note_first_words(ev, spoke=spoke, opened=session_opened_at) -> None:
+            if not spoke["done"] and getattr(ev, "new_state", "") == "speaking":
+                spoke["done"] = True
+                now = time.time()
+                log.info(
+                    "first words came %.1fs after the call reached the worker "
+                    "(%.1fs after the voice session opened)",
+                    now - entered_at,
+                    now - opened,
+                )
+
+        session.on("agent_state_changed", note_first_words)
         session.on("conversation_item_added", lambda _ev: saver.mark())
         session.on("function_tools_executed", lambda _ev: saver.mark())
         current["session"] = session

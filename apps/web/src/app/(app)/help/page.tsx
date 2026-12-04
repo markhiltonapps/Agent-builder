@@ -296,6 +296,11 @@ export default function HelpPage() {
           <B> Voice: OpenAI</B> or <B>Voice: Google Gemini</B>. Without it, visitors never see which model is used.
         </Tip>
         <Tip>
+          On a talk call, the assistant always speaks first. The visitor&apos;s microphone stays muted until the assistant has finished saying hello
+          (or about 12 seconds pass, if it never does), and the page says so while it waits, so nobody has to guess whether to speak. The
+          <B> Mute microphone</B> button still works as before.
+        </Tip>
+        <Tip>
           The <B>websites allowed to show it</B> list is optional. Leaving it blank is easiest, but anyone could copy your code.
           The <B>Most calls and chats per day</B> limit keeps the bill safe either way. To use it in a Votel website, paste the code into
           the page&apos;s custom code option in Votel&apos;s website builder.

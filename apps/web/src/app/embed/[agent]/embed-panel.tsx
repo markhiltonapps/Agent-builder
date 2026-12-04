@@ -9,6 +9,9 @@ type Phase = "idle" | "connecting" | "live" | "ended";
 interface Line { id: string; who: "you" | "agent"; text: string }
 
 const AGENT_WAIT_MS = 25_000;
+/** The microphone stays muted until the assistant has said hello, so the visitor can't talk over it.
+ *  If it never does, the microphone opens after this long so the call is never stuck. */
+const GREETING_HOLD_MS = 12_000;
 const STATE_LABEL: Record<string, string> = {
   listening: "Listening", thinking: "Thinking", speaking: "Speaking", initializing: "Getting ready",
 };
@@ -24,13 +27,33 @@ function VoicePanel({ agentId }: { agentId: string }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [agentState, setAgentState] = useState("");
   const [muted, setMuted] = useState(false);
+  const [holding, setHolding] = useState(false);
   const room = useRef<Room | null>(null);
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
+  const mutedRef = useRef(false);
+  const sawSpeech = useRef(false);
   const audioEls = useRef<HTMLMediaElement[]>([]);
   const { ref: transcriptRef, onScroll: onTranscriptScroll } = useStickyScroll<HTMLUListElement>(lines);
 
+  /** The microphone is open only when the visitor hasn't muted it and the greeting isn't still coming. */
+  const syncMic = useCallback(() => {
+    void room.current?.localParticipant.setMicrophoneEnabled(!(held.current || mutedRef.current));
+  }, []);
+  const releaseHold = useCallback(() => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (!held.current) return;
+    held.current = false;
+    setHolding(false);
+    syncMic();
+  }, [syncMic]);
+
   const cleanup = useCallback(() => {
     if (waitTimer.current) clearTimeout(waitTimer.current);
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    held.current = false;
+    setHolding(false);
     audioEls.current.forEach((el) => el.remove());
     audioEls.current = [];
     room.current?.disconnect();
@@ -43,6 +66,8 @@ function VoicePanel({ agentId }: { agentId: string }) {
     setLines([]);
     setAgentState("");
     setMuted(false);
+    mutedRef.current = false;
+    sawSpeech.current = false;
     setPhase("connecting");
 
     let creds: { url: string; token: string };
@@ -73,7 +98,12 @@ function VoicePanel({ agentId }: { agentId: string }) {
       if (p.isAgent && waitTimer.current) clearTimeout(waitTimer.current);
     });
     r.on(RoomEvent.ParticipantAttributesChanged, (changed, p) => {
-      if (p.isAgent && changed["lk.agent.state"]) setAgentState(changed["lk.agent.state"]);
+      if (!p.isAgent || !changed["lk.agent.state"]) return;
+      const state = changed["lk.agent.state"];
+      setAgentState(state);
+      // Open the microphone once the assistant has finished its first words.
+      if (state === "speaking") sawSpeech.current = true;
+      else if (sawSpeech.current) releaseHold();
     });
     r.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
       const who = participant?.isLocal ? "you" : "agent";
@@ -96,7 +126,13 @@ function VoicePanel({ agentId }: { agentId: string }) {
     try {
       await r.connect(creds.url, creds.token);
       await r.startAudio();
+      // Ask for the microphone now (so the browser prompt happens early), but keep it muted until
+      // the assistant has said hello, so a visitor's "Hello?" can't talk over or replace the greeting.
       await r.localParticipant.setMicrophoneEnabled(true);
+      held.current = true;
+      setHolding(true);
+      syncMic();
+      holdTimer.current = setTimeout(releaseHold, GREETING_HOLD_MS);
     } catch (e) {
       cleanup();
       const denied = e instanceof Error && /permission|denied|NotAllowed/i.test(e.message);
@@ -125,8 +161,9 @@ function VoicePanel({ agentId }: { agentId: string }) {
 
   async function toggleMute() {
     const next = !muted;
-    await room.current?.localParticipant.setMicrophoneEnabled(!next);
+    mutedRef.current = next;
     setMuted(next);
+    syncMic();
   }
 
   const inCall = phase === "connecting" || phase === "live";
@@ -151,7 +188,8 @@ function VoicePanel({ agentId }: { agentId: string }) {
         )}
         <span role="status" aria-live="polite" className="text-sm text-muted">
           {phase === "connecting" && "Connecting…"}
-          {phase === "live" && (agentState ? (STATE_LABEL[agentState] ?? "") : "Connected. Waiting for the assistant…")}
+          {phase === "live" && holding && "Connected. The assistant will say hello in a moment, so there's no need to speak first."}
+          {phase === "live" && !holding && (agentState ? (STATE_LABEL[agentState] ?? "") : "Connected. Waiting for the assistant…")}
           {phase === "ended" && "Call ended. Thanks for calling."}
         </span>
       </div>
