@@ -67,6 +67,7 @@ def call_row(
         "transfer_reason": record.get("transfer_reason"),
         "recoveries": int(record.get("recoveries", 0)),
         "voice_model": record.get("voice_model"),
+        "usage": record.get("usage"),
         "config_fingerprint": record.get("config_fingerprint"),
         "tool_calls": record.get("tool_calls", []),
         "transcript": transcript_lines(record.get("transcript", {})),

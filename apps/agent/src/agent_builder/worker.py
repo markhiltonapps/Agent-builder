@@ -43,6 +43,7 @@ from .providers import build_voice_model
 from .redact import redact_chat
 from .session_store import ConversationStore, SavedCall, Saver, store_from_env
 from .tools import CallRecorder, build_tools
+from .usage_cost import one_line, summarize_usage
 from .voice_failover import effective_models, health, model_key, next_after_failure, pick_start
 
 load_dotenv(ROOT / ".env")
@@ -269,6 +270,17 @@ async def entrypoint(ctx: JobContext) -> None:
     if active != 0:
         log.warning("starting on %s: the primary voice looks down", model_key(models[active]))
 
+    usage_parts: list = []  # what each voice session reported using; a failover adds more
+
+    def call_usage(duration_s: float) -> dict | None:
+        try:
+            usage = summarize_usage(usage_parts, duration_s=duration_s)
+            log.info(one_line(usage))
+            return usage
+        except Exception:
+            log.exception("could not work out the call's usage")
+            return None
+
     async def finish_call() -> None:
         try:
             await saver.flush()
@@ -291,6 +303,7 @@ async def entrypoint(ctx: JobContext) -> None:
             },
             "started_at": started,
             "duration_s": round(time.time() - started, 1),
+            "usage": call_usage(time.time() - started),
             "recoveries": recoveries,
             "caller_number": caller["number"] or sip_caller(ctx.room),
             "goal_reached": recorder.goal_reached,
@@ -361,6 +374,10 @@ async def entrypoint(ctx: JobContext) -> None:
             room=ctx.room,
         )
         ev = await closed
+        try:
+            usage_parts.extend(session.usage.model_usage)
+        except Exception:
+            log.exception("could not read this voice session's usage")
         snapshot()  # capture the final conversation of this session
         current["session"] = None
 
